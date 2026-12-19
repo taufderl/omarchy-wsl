@@ -17,5 +17,5 @@
 # same way this one was obtained) if omarchy-keyring is ever rotated/updated
 # upstream — never silently.
 
-FILENAME=omarchy-keyring-20251027-1-any.pkg.tar.zst
-SHA256=f4bc258879f493462736f9a072c4f4c7f753eb559f6b346f5bdf8ed816f75f66
+FILENAME=omarchy-keyring-20261203-2-any.pkg.tar.zst
+SHA256=a931412ec90e676bba5c22d3a17435df47850e6e5664c23e24daec83446998ab
