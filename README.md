@@ -4,7 +4,7 @@
 
 A builder that produces a [WSL2](https://learn.microsoft.com/en-us/windows/wsl/) distro image running the real [Omarchy](https://github.com/basecamp/omarchy) (the same package set, the same dotfiles, the same `omarchy-*` tooling) on top of the Windows-provided WSL2 kernel instead of Omarchy's own kernel/bootloader.
 
-This is not a from-scratch reimplementation of Omarchy's look and feel. `omarchy` is a real pacman package: installing it pulls in Omarchy's actual dependency graph (Hyprland, SDDM, Limine, Quickshell, and everything else) automatically, no hand-picked list involved. The build pacstraps that package plus the ISO's own `omarchy-base.packages`, then runs Omarchy's real, unmodified install orchestration scripts (already shipped inside the package at `/usr/share/omarchy/install/`) exactly as a bare-metal install would, before layering on the minimum WSL-specific integration needed to make it boot and run under WSL2. Where something doesn't apply under WSL2, it's left out deliberately and documented, never silently stripped after the fact, and never replaced with a from-scratch reimplementation where the real thing can just run.
+This is not a from-scratch reimplementation of Omarchy's look and feel. `omarchy` is a real pacman package: installing it pulls in Omarchy's actual dependency graph (Hyprland, greetd, Limine, Quickshell, and everything else) automatically, no hand-picked list involved. The build pacstraps that package plus the ISO's own `omarchy-base.packages`, then runs Omarchy's real, unmodified install orchestration scripts (already shipped inside the package at `/usr/share/omarchy/install/`) exactly as a bare-metal install would, before layering on the minimum WSL-specific integration needed to make it boot and run under WSL2. Where something doesn't apply under WSL2, it's left out deliberately and documented, never silently stripped after the fact, and never replaced with a from-scratch reimplementation where the real thing can just run.
 
 **Status: v1 runs without a Hyprland desktop session.** There is no Hyprland/Wayland compositor owning the whole display. Individual graphical programs still launch fine as their own windows, through WSLg's standard per-app integration (the same mechanism any WSL distro gets). See [ROADMAP.md](ROADMAP.md) for the distinction, why a full desktop session is harder, and where that's headed.
 
@@ -18,7 +18,7 @@ This is the honest answer to "is it exactly like a real install": read this befo
 | Limine bootloader, `mkinitcpio` initramfs, `snapper`/`btrfs-progs` boot-menu snapshot rollback | Installed as real `omarchy` dependencies, but unused: there is no boot sequence under WSL2 to invoke them. |
 | Optional LUKS full-disk encryption | Not applicable: no block device to encrypt. The first-boot binary already handles the unencrypted case. |
 | Plymouth boot splash | Installed (a dependency of `omarchy-settings`), never invoked: no initramfs hook triggers it under WSL2. |
-| SDDM login greeter | Installed but not enabled. WSL2 sessions are already authenticated as the Windows user, and there is no display for SDDM to run against. |
+| greetd login screen (SDDM before Omarchy 4.6) | Installed but not enabled. WSL2 sessions are already authenticated as the Windows user, and there is no display for greetd to run against. |
 | Hyprland owns the whole display via DRM/KMS | Installed, not launched in v1: WSL2 has no real DRM/KMS device (see [ROADMAP.md](ROADMAP.md)). |
 | Individual GUI apps run inside that Hyprland session | Run through WSLg's own per-app window integration (Xwayland/Weston plus FreeRDP RAIL) instead, independent of Hyprland. Confirmed working on real hardware. |
 | Interactive first-boot "machine owner" setup (`omarchy-provision-owner`) | The real, unmodified binary, triggered by WSL's own first-run mechanism (`oobe.command`, the same one Ubuntu/Debian's WSL distros use) instead of the ISO installer. |
@@ -56,6 +56,8 @@ wsl -d omarchy
 
 First launch triggers the real Omarchy owner-setup flow (username, password, hostname, timezone), it only skips the hard drive setup.
 
+> **Known issue with Omarchy 4.6:** from 4.6 on, the owner-setup flow draws itself inside kmscon, which needs a real console and a display device that WSL2 doesn't provide. On first launch the window stays blank and the setup never appears. Builds pinned to 4.6 are not usable until this is resolved; see [docs/install-audit.md](docs/install-audit.md#known-gap-kmscon-first-boot-omarchy-46).
+
 ![Omarchy's real first-boot keyboard layout picker, running under WSL](docs/screenshots/01-oobe-keyboard-layout.png)
 
 Then it drops you straight into your new user's shell:
@@ -82,7 +84,7 @@ See `PLAN.md` for the full design, the researched WSL2 platform constraints behi
 - Package installation keeps pacman signature verification on throughout: no `SigLevel = Never`, no unsigned/`--nodeps` shortcuts. The `[omarchy]` repo's own signing key is trusted via a pinned, sha256-verified `omarchy-keyring` package, not blind trust.
 - The `omarchy` package version is pinned (not floating) for build stability, and the build manifest records exactly what version and upstream branch state went into an artifact.
 - No default or blank passwords are baked in: the real, unmodified first-boot owner-setup flow is unchanged.
-- `NetworkManager`, `sddm`, `cups`, `cups-browsed`, and `avahi-daemon` are installed (real Omarchy dependencies) but explicitly not enabled: no always-on network-facing daemons by default, no conflicting network stack.
+- `NetworkManager`, `greetd`, `cups`, `cups-browsed`, and `avahi-daemon` are installed (real Omarchy dependencies) but explicitly not enabled: no always-on network-facing daemons by default, no conflicting network stack.
 - The final `.wsl` image is checksummed (sha256, in `build-manifest.json`).
 - A WSL distro is not a sandbox: it runs with your own privileges and has access to your Windows filesystem via `/mnt/c`; treat it accordingly.
 

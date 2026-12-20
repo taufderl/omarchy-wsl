@@ -22,10 +22,10 @@ This describes what actually gets installed/run and why, superseding an earlier 
 
 ## What's installed but not enabled
 
-Everything else `omarchy` and `omarchy-base.packages` bring along installs for real: `hyprland`, `sddm`, `quickshell`, `uwsm`, `limine`, `limine-mkinitcpio-hook`, `limine-snapper-sync`, `snapper`, `btrfs-progs`, `xorg-server`, `mesa`, the full GUI/Wayland stack, `efibootmgr`/`efivar`, everything. None of it is excluded from the package set — it's real Omarchy, installed as real Omarchy installs it. The only intervention is a short, explicit override in `build/_inside-container.sh`, applied *after* the real `install/config/enable-services.sh` (part of `install/config/all.sh`) has already run and enabled everything upstream normally enables:
+Everything else `omarchy` and `omarchy-base.packages` bring along installs for real: `hyprland`, `greetd` (`sddm` before omarchy 4.6), `quickshell`, `uwsm`, `limine`, `limine-mkinitcpio-hook`, `limine-snapper-sync`, `snapper`, `btrfs-progs`, `xorg-server`, `mesa`, the full GUI/Wayland stack, `efibootmgr`/`efivar`, everything. None of it is excluded from the package set — it's real Omarchy, installed as real Omarchy installs it. The only intervention is a short, explicit override in `build/_inside-container.sh`, applied *after* the real `install/config/enable-services.sh` (part of `install/config/all.sh`) has already run and enabled everything upstream normally enables:
 
 ```
-systemctl disable sddm.service              # no display in v1; would fail/retry every boot otherwise
+systemctl disable greetd.service            # no display in v1; would fail/retry every boot otherwise
 systemctl disable cups.service cups-browsed.service avahi-daemon.service  # security: no always-on network-facing daemons by default
 ```
 
@@ -38,7 +38,7 @@ Separately, `NetworkManager.service`, `systemd-resolved.service`, `systemd-netwo
 `/usr/bin/omarchy-provision-owner` — the real ~1100-line binary, shipped in the `omarchy` package — is used completely unmodified. Read in full (not just skimmed) to confirm this is actually safe:
 
 - LUKS re-keying is gated on `[[ -f $PROVISIONING_DIR/luks-key ]] || return 0` — a pure no-op with no staged LUKS key, which there never will be for us. This is the script's own designed behavior for an unencrypted install, not something that needs patching.
-- "Hands off to SDDM" turns out to be nothing more than `Before=display-manager.service` unit *ordering* in the real `.service` file (not used here — see below) — the script itself never execs or blocks on a display manager. Since `sddm.service` is disabled (see above), nothing hands off to anything; the script just finishes.
+- "Hands off to the display manager" (SDDM before 4.6, greetd since) turns out to be nothing more than `Before=display-manager.service` unit *ordering* in the real `.service` file (not used here — see below) — the script itself never execs or blocks on a display manager. Since `greetd.service` is disabled (see above), nothing hands off to anything; the script just finishes.
 - It already self-checks `[[ -f $PROVISIONING_DIR/pending ]] || exit 0` on entry (its own line 25) — safe to invoke directly without a systemd `ConditionPathExists` gate duplicating that check.
 - Its `finalize_user()` step already runs the equivalent of `omarchy-provision-user`, which itself does `source "$OMARCHY_INSTALL/user/all.sh"` — i.e. calling this one binary already correctly runs all the real per-user setup (theme seeding, xdg-user-dirs, dev-tool installs, etc.), with correct `$HOME`/`$OMARCHY_USER_NAME` context, automatically. No separate per-user script wiring needed.
 
@@ -47,6 +47,28 @@ Separately, `NetworkManager.service`, `systemd-resolved.service`, `systemd-netwo
 `/etc/wsl-distribution.conf`'s `[oobe] command = /usr/local/bin/omarchy-wsl-oobe` — WSL's own officially documented first-run mechanism (supported since WSL 2.4.4, https://learn.microsoft.com/en-us/windows/wsl/build-custom-distro), the same one Ubuntu/Debian's WSL distros use for their "create a UNIX user" prompt. WSL's own launcher runs this command the first time a shell is opened for the distribution — **before any shell or rc-file even exists** for that session, let alone a race against one. `wsl/oobe.sh` (installed as `/usr/local/bin/omarchy-wsl-oobe`) just calls the real binary through the same `flock -n` guard as before, then `wsl/apply-default-user.sh`, and deliberately never returns non-zero (WSL's own contract: a non-zero `oobe.command` locks the user out of a shell entirely — a cancelled/failed attempt should leave a root shell to retry from, not lock anyone out).
 
 This replaced three rounds of shell-rc-file-based triggers (incidents #1–#3 below), each a real, repeatable fix that still weren't reliable end to end. Kept for the record — the actual lesson learned is in the paragraph after incident #3, not in any of the individual fixes.
+
+### Known gap: kmscon first boot (Omarchy 4.6)
+
+**Unresolved. A 4.6.1-1 image builds and installs cleanly, but first boot does not work.**
+
+From 4.6, `omarchy-provision-owner`'s `main()` runs the whole setup inside kmscon (`install/provisioning/kmscon.sh`'s `omarchy_kmscon`), unless `OMARCHY_KMSCON=1` is already set — the marker the script sets for its own re-entry inside kmscon. 4.5.0 had no kmscon at all. kmscon needs a real VT and a KMS display it can draw on; WSL2 has neither. Tested on real hardware (WSL 3.0.5, 2026-12-20) by running the real binary in a pty exactly as `oobe.command` does:
+
+```
+vt: using tty /dev/pts/2
+Warning: vt: cannot find the currently active VT (25): Inappropriate ioctl for device
+Error: drm_shared: Device /dev/dri/card0 doesn't support universal planes, using legacy
+Error: video_drm2d: driver does not support dumb buffers
+Error: seat: cannot create video device /dev/dri/card0 on seat seat0: -95
+```
+
+WSL does expose `/dev/dri/card0`, but it can't give kmscon a dumb buffer, and there is no `/dev/fb0` to fall back to. kmscon does not exit on this: it stays running with no video device, so the setup loop never reaches its retry or root-shell fallback. The user sees a blank terminal that never prompts; the only way out is closing the window, which leaves `pending` in place.
+
+The build's own checks don't catch this (it's a runtime-only failure); `test/smoke-test.sh --live` does, via its provisioning checks. Options not yet decided:
+
+- have `wsl/oobe.sh` run the binary with `OMARCHY_KMSCON=1`, so setup draws directly in WSL's terminal as it did before 4.6 — but that fakes an internal upstream signal rather than a supported switch, against this repo's no-workarounds rule;
+- ask upstream for a supported way to run first-boot setup without kmscon (headless/serial consoles would need the same);
+- stay on 4.5.0-3 until one of those lands.
 
 ### Incident: why this isn't triggered by `omarchy-provision-owner.service`
 
@@ -112,6 +134,7 @@ Several things patched around in the previous (hand-curated) version of this bui
 
 ## Open items
 
+- [ ] First-boot setup hangs under kmscon from Omarchy 4.6 on (see "Known gap: kmscon first boot" above) — needs a decision before a 4.6 image is usable.
 - [ ] Empirically verify a sample of hardware-gated `bin/omarchy-*` runtime scripts (battery, brightness, bluetooth, hw-nvidia, etc.) degrade cleanly with no hardware present — not yet checked against a real running instance.
 - [x] `install/config/snapper.sh` fails as predicted (D-Bus `FileNotFound`) — confirmed harmless, logged, doesn't block the rest of the chain (see above).
 - [x] `install/config/firewall.sh` (also run unmodified) does not hang — confirmed completing cleanly in a real build log (`Default incoming policy changed to 'deny'` ... `Completed: .../firewall.sh`).

@@ -26,7 +26,7 @@ case "$mode" in
     echo "Offline checks against $target"
 
     check "package/service state matches the intended architecture"
-    # sddm/limine/hyprland etc. are EXPECTED present (real omarchy deps),
+    # greetd/limine/hyprland etc. are EXPECTED present (real omarchy deps),
     # just not enabled — see wsl/verify-no-boot-artifacts.sh and PLAN.md.
     if bash "$(dirname "${BASH_SOURCE[0]}")/../wsl/verify-no-boot-artifacts.sh" "$target" >/tmp/verify.log 2>&1; then
       ok
@@ -78,7 +78,7 @@ case "$mode" in
     fi
 
     check "no unexpected listening services"
-    # cups/avahi/sddm are installed (real omarchy deps) but explicitly
+    # cups/avahi/greetd are installed (real omarchy deps) but explicitly
     # disabled (see build/_inside-container.sh's WSL overrides) — nothing
     # should be listening at all.
     unexpected="$(ss -tlnH 2>/dev/null | awk '{print $4}' || true)"

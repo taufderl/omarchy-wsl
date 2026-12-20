@@ -14,7 +14,7 @@ First-boot provisioning has gone through four rounds of live-hardware debugging,
 
 An earlier version of this project (see git history) hand-curated a package allow-list and reimplemented several install scripts (its own `enable-services.sh`, its own provisioning driver, a fabricated "copy Omarchy's `default/` dotfiles into `/etc/skel`" step). That produced a working image, but it was a similar-looking system, not Omarchy — concretely, it cluttered every new user's home directory with system-level config source that has no business there, and it couldn't automatically pick up new `omarchy-*` tooling the way "the real thing" does.
 
-The fix, confirmed by actually downloading and inspecting the real packages from `pkgs.omarchy.org`: **`omarchy` is a real, complete pacman package.** Installing it pulls in hyprland, sddm, limine, snapper, quickshell, uwsm, gnome-keyring, gum, jq, etc. as its own real dependencies — no hand-maintained list needed. It ships `etc/skel/*` (the real per-user dotfile skeleton) and the *entire* `install/` script tree at `/usr/share/omarchy/install/`, already at the exact path those scripts assume. `omarchy-provision-owner` (the real first-boot binary, read in full) turns out to already handle the unencrypted-install case cleanly, and its "SDDM handoff" is just systemd unit *ordering* that never triggers if `sddm.service` is never enabled — nothing about it needed rewriting.
+The fix, confirmed by actually downloading and inspecting the real packages from `pkgs.omarchy.org`: **`omarchy` is a real, complete pacman package.** Installing it pulls in hyprland, greetd (sddm before omarchy 4.6), limine, snapper, quickshell, uwsm, gnome-keyring, gum, jq, etc. as its own real dependencies — no hand-maintained list needed. It ships `etc/skel/*` (the real per-user dotfile skeleton) and the *entire* `install/` script tree at `/usr/share/omarchy/install/`, already at the exact path those scripts assume. `omarchy-provision-owner` (the real first-boot binary, read in full) turns out to already handle the unencrypted-install case cleanly, and its display-manager handoff (SDDM before 4.6, greetd since) is just systemd unit *ordering* that never triggers if the display manager is never enabled — nothing about it needed rewriting.
 
 ## Goals & non-goals
 
@@ -35,7 +35,7 @@ The fix, confirmed by actually downloading and inspecting the real packages from
    pacstrap target/
    recreate default/pacman/* at the path install/post-install/pacman.sh expects (not shipped in any package)
    arch-chroot: run the REAL install/config/all.sh, install/post-install/all.sh — unmodified
-   apply the short, explicit WSL service overrides (disable sddm/cups*/avahi-daemon; mask NetworkManager + Microsoft's WSL-recommended units)
+   apply the short, explicit WSL service overrides (disable greetd/cups*/avahi-daemon; mask NetworkManager + Microsoft's WSL-recommended units)
    arm first-boot provisioning: the REAL omarchy-provision-owner, via /etc/wsl-distribution.conf's oobe.command
    verify (wsl/verify-no-boot-artifacts.sh)
    tar target/ → dist/omarchy-v1.tar.gz, copied to dist/omarchy-v1.wsl (same bytes — the supported artifact; oobe.command only fires via this install path, not `wsl --import`) + sha256s + build-manifest.json
@@ -68,13 +68,13 @@ The real `/usr/bin/omarchy-provision-owner`, completely unmodified, triggered vi
 - The `[omarchy]` repo's signing key is trusted via a pinned, sha256-verified `omarchy-keyring` package (`packages/OMARCHY_KEYRING_PIN`) — the standard bootstrap approach for a repo whose own keyring package can't verify itself, same as `archlinux-keyring`.
 - `omarchy=$OMARCHY_VERSION` is pinned (not floating) for build stability/traceability; every build's manifest records exactly what version and branch state it used.
 - No default/blank passwords — `omarchy-provision-owner`'s own real password-setup flow is unchanged.
-- `NetworkManager`/`sddm`/`cups`/`cups-browsed`/`avahi-daemon` are installed but explicitly not enabled (disabled or masked) — no always-on network-facing daemons or conflicting network stacks by default.
+- `NetworkManager`/`greetd`/`cups`/`cups-browsed`/`avahi-daemon` are installed but explicitly not enabled (disabled or masked) — no always-on network-facing daemons or conflicting network stacks by default.
 - The final tarball is checksummed; a build manifest records the pinned version, the release tag the bootstrap pacman.conf came from, and the keyring pin used.
 - Threat model: a WSL distro runs with the invoking user's own privileges and reaches the Windows filesystem via `/mnt/c` — this project doesn't create isolation that doesn't exist upstream either, in WSL2 or in Omarchy.
 
 ## Verification / testing
 
-`test/smoke-test.sh --target <path>` (offline): package/service state matches the intended architecture (kernel/DKMS absent; `omarchy`/`sddm`/`hyprland`/`limine`/`snapper` present; `NetworkManager`/`sddm`/`cups*`/`avahi-daemon` present-but-not-enabled), `wsl.conf` correct, first-boot provisioning armed against the real binary, every resolved package spec satisfied (via `pacman -T`, which correctly resolves virtual/provides names).
+`test/smoke-test.sh --target <path>` (offline): package/service state matches the intended architecture (kernel/DKMS absent; `omarchy`/`greetd`/`hyprland`/`limine`/`snapper` present; `NetworkManager`/`greetd`/`cups*`/`avahi-daemon` present-but-not-enabled), `wsl.conf` correct, first-boot provisioning armed against the real binary, every resolved package spec satisfied (via `pacman -T`, which correctly resolves virtual/provides names).
 
 `test/smoke-test.sh --live` (inside a real imported WSL2 instance): systemd healthy, no unexpected listening services, provisioning actually completed, default user isn't root.
 

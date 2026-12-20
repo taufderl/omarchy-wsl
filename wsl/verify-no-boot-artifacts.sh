@@ -2,7 +2,7 @@
 # Verifies the target rootfs's package/service state matches what this
 # project actually intends — NOT "these packages are absent" the way v1's
 # version of this script asserted. Under the current architecture (see
-# PLAN.md) sddm/limine/hyprland/NetworkManager etc. are *expected* to be
+# PLAN.md) greetd/limine/hyprland/NetworkManager etc. are *expected* to be
 # installed, as real dependencies of the real `omarchy` package — the
 # distinction that matters is installed-but-inert vs actively enabled.
 #
@@ -73,13 +73,13 @@ done
 # --- These are EXPECTED to be present — real omarchy dependencies, just ---
 # --- not enabled/active. A regression here usually means the resolved   ---
 # --- package manifest broke, not that exclusion is "working better".    ---
-for pkg in omarchy sddm hyprland limine snapper; do
+for pkg in omarchy greetd hyprland limine snapper; do
   check_present_pkg "$pkg"
 done
 
 # --- Present-but-must-not-be-enabled (the short, explicit override from ---
 # --- build/_inside-container.sh — see PLAN.md for the reasoning).       ---
-for unit in sddm.service cups.service cups-browsed.service avahi-daemon.service; do
+for unit in greetd.service cups.service cups-browsed.service avahi-daemon.service; do
   check_not_enabled "$unit"
 done
 
