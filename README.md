@@ -22,6 +22,7 @@ This is the honest answer to "is it exactly like a real install": read this befo
 | Hyprland owns the whole display via DRM/KMS | Installed, not launched in v1: WSL2 has no real DRM/KMS device (see [ROADMAP.md](ROADMAP.md)). |
 | Individual GUI apps run inside that Hyprland session | Run through WSLg's own per-app window integration (Xwayland/Weston plus FreeRDP RAIL) instead, independent of Hyprland. Confirmed working on real hardware. |
 | Interactive first-boot "machine owner" setup (`omarchy-provision-owner`) | The real, unmodified binary, triggered by WSL's own first-run mechanism (`oobe.command`, the same one Ubuntu/Debian's WSL distros use) instead of the ISO installer. |
+| Setup form drawn in kmscon, its own console (Omarchy 4.6+) | Drawn in WSL's own terminal instead: kmscon can't get a display under WSL2, so a small stand-in runs the form where kmscon would ([details](docs/install-audit.md#first-boot-under-kmscon-omarchy-46)). |
 | NetworkManager manages a real NIC | Installed but not enabled: conflicts with WSL2's own host-managed networking. |
 | `ufw` firewalls the real NIC | Runs unmodified. WSL2's NAT-based networking makes its practical effect different from bare metal, but the script itself is unchanged. |
 | Bluetooth, brightness, fingerprint, hybrid-GPU tooling | Installed as real `omarchy` dependencies (the `omarchy-*` CLI tools are part of the package). No matching hardware exists under WSL2. |
@@ -55,8 +56,6 @@ wsl -d omarchy
 ```
 
 First launch triggers the real Omarchy owner-setup flow (username, password, hostname, timezone), it only skips the hard drive setup.
-
-> **Known issue with Omarchy 4.6:** from 4.6 on, the owner-setup flow draws itself inside kmscon, which needs a real console and a display device that WSL2 doesn't provide. On first launch the window stays blank and the setup never appears. Builds pinned to 4.6 are not usable until this is resolved; see [docs/install-audit.md](docs/install-audit.md#known-gap-kmscon-first-boot-omarchy-46).
 
 ![Omarchy's real first-boot keyboard layout picker, running under WSL](docs/screenshots/01-oobe-keyboard-layout.png)
 

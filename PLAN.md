@@ -35,7 +35,7 @@ The fix, confirmed by actually downloading and inspecting the real packages from
    pacstrap target/
    recreate default/pacman/* at the path install/post-install/pacman.sh expects (not shipped in any package)
    arch-chroot: run the REAL install/config/all.sh, install/post-install/all.sh — unmodified
-   apply the short, explicit WSL service overrides (disable greetd/cups*/avahi-daemon; mask NetworkManager + Microsoft's WSL-recommended units)
+   apply the short, explicit WSL service overrides (disable greetd/cups*/avahi-daemon/getty@tty1; mask NetworkManager + Microsoft's WSL-recommended units)
    arm first-boot provisioning: the REAL omarchy-provision-owner, via /etc/wsl-distribution.conf's oobe.command
    verify (wsl/verify-no-boot-artifacts.sh)
    tar target/ → dist/omarchy-v1.tar.gz, copied to dist/omarchy-v1.wsl (same bytes — the supported artifact; oobe.command only fires via this install path, not `wsl --import`) + sha256s + build-manifest.json

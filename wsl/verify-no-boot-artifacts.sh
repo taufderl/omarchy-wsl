@@ -38,13 +38,15 @@ check_absent_path() {
 }
 
 check_not_enabled() {
-  local unit="$1"
-  if [[ -e "$TARGET/etc/systemd/system/multi-user.target.wants/$unit" ]] || \
-     [[ -e "$TARGET/etc/systemd/system/graphical.target.wants/$unit" ]] || \
-     [[ -e "$TARGET/etc/systemd/system/sockets.target.wants/$unit" ]]; then
-    echo "FAIL: unit '$unit' is enabled but this project deliberately disables it" >&2
-    fail=1
-  fi
+  local unit="$1" wants
+  # -L, not -e: an enablement symlink is absolute (/usr/lib/systemd/...), so
+  # from outside the target -e would resolve it against the build container.
+  for wants in multi-user graphical sockets getty; do
+    if [[ -L "$TARGET/etc/systemd/system/$wants.target.wants/$unit" ]]; then
+      echo "FAIL: unit '$unit' is enabled ($wants.target) but this project deliberately disables it" >&2
+      fail=1
+    fi
+  done
 }
 
 check_masked() {
@@ -79,7 +81,7 @@ done
 
 # --- Present-but-must-not-be-enabled (the short, explicit override from ---
 # --- build/_inside-container.sh — see PLAN.md for the reasoning).       ---
-for unit in greetd.service cups.service cups-browsed.service avahi-daemon.service; do
+for unit in greetd.service cups.service cups-browsed.service avahi-daemon.service getty@tty1.service; do
   check_not_enabled "$unit"
 done
 
@@ -100,6 +102,17 @@ if [[ ! -f "$TARGET/etc/wsl-distribution.conf" ]] || \
 fi
 if ! arch-chroot "$TARGET" test -x /usr/local/bin/omarchy-wsl-oobe; then
   echo "FAIL: /usr/local/bin/omarchy-wsl-oobe missing or not executable" >&2
+  fail=1
+fi
+# From Omarchy 4.6 setup runs inside kmscon, which can't draw under WSL2;
+# oobe.sh puts this stand-in first on PATH for that one run (see
+# wsl/kmscon-stand-in.sh). Without it first boot hangs on a blank window.
+if ! arch-chroot "$TARGET" test -x /usr/local/lib/omarchy-wsl/kmscon-stand-in/kmscon; then
+  echo "FAIL: kmscon stand-in for first-boot setup missing or not executable" >&2
+  fail=1
+fi
+if ! grep -q 'kmscon-stand-in' "$TARGET/usr/local/bin/omarchy-wsl-oobe"; then
+  echo "FAIL: omarchy-wsl-oobe doesn't put the kmscon stand-in on PATH" >&2
   fail=1
 fi
 

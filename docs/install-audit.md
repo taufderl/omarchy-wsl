@@ -27,6 +27,7 @@ Everything else `omarchy` and `omarchy-base.packages` bring along installs for r
 ```
 systemctl disable greetd.service            # no display in v1; would fail/retry every boot otherwise
 systemctl disable cups.service cups-browsed.service avahi-daemon.service  # security: no always-on network-facing daemons by default
+systemctl disable getty@tty1.service          # systemd's own default: no usable VT under WSL2, agetty exits at once and leaves every boot "degraded"
 ```
 
 `power-profiles-daemon` and everything else upstream enables is left alone — no functional conflict, no security concern, no reason to override it.
@@ -48,11 +49,9 @@ Separately, `NetworkManager.service`, `systemd-resolved.service`, `systemd-netwo
 
 This replaced three rounds of shell-rc-file-based triggers (incidents #1–#3 below), each a real, repeatable fix that still weren't reliable end to end. Kept for the record — the actual lesson learned is in the paragraph after incident #3, not in any of the individual fixes.
 
-### Known gap: kmscon first boot (Omarchy 4.6)
+### First boot under kmscon (Omarchy 4.6)
 
-**Unresolved. A 4.6.1-1 image builds and installs cleanly, but first boot does not work.**
-
-From 4.6, `omarchy-provision-owner`'s `main()` runs the whole setup inside kmscon (`install/provisioning/kmscon.sh`'s `omarchy_kmscon`), unless `OMARCHY_KMSCON=1` is already set — the marker the script sets for its own re-entry inside kmscon. 4.5.0 had no kmscon at all. kmscon needs a real VT and a KMS display it can draw on; WSL2 has neither. Tested on real hardware (WSL 3.0.5, 2026-12-20) by running the real binary in a pty exactly as `oobe.command` does:
+From 4.6, `omarchy-provision-owner`'s `main()` draws the whole setup form inside kmscon: `install/provisioning/kmscon.sh`'s `omarchy_kmscon` execs `kmscon ... --login -- <setup command>`, with `OMARCHY_KMSCON=1`, `OMARCHY_KMSCON_XKB` and `OMARCHY_KMSCON_FACE` exported for the command it runs. 4.5.0 had no kmscon at all. kmscon needs a real VT and a KMS display; WSL2 has neither. Run unchanged under `oobe.command` (WSL 3.0.5, 2026-12-20) it logs:
 
 ```
 vt: using tty /dev/pts/2
@@ -62,13 +61,13 @@ Error: video_drm2d: driver does not support dumb buffers
 Error: seat: cannot create video device /dev/dri/card0 on seat seat0: -95
 ```
 
-WSL does expose `/dev/dri/card0`, but it can't give kmscon a dumb buffer, and there is no `/dev/fb0` to fall back to. kmscon does not exit on this: it stays running with no video device, so the setup loop never reaches its retry or root-shell fallback. The user sees a blank terminal that never prompts; the only way out is closing the window, which leaves `pending` in place.
+WSL does expose `/dev/dri/card0`, but it can't give kmscon a dumb buffer, and there is no `/dev/fb0` to fall back to. kmscon doesn't exit on this either: it sits there with no video device, so first launch showed a blank window that never prompted, and setup's own retry and root-shell fallback never ran.
 
-The build's own checks don't catch this (it's a runtime-only failure); `test/smoke-test.sh --live` does, via its provisioning checks. Options not yet decided:
+**How it's handled:** under WSL the terminal the form needs already exists, the one WSL's launcher opened for `oobe.command`. `wsl/kmscon-stand-in.sh` (installed as `/usr/local/lib/omarchy-wsl/kmscon-stand-in/kmscon`) takes kmscon's place for that one run: it skips kmscon's options and runs the command after `--` in the controlling terminal. `wsl/oobe.sh` puts that directory first on `PATH` only for the `omarchy-provision-owner` it starts; the real `kmscon` package stays installed and untouched everywhere else. kmscon's options are all about drawing on a console (VT, fonts, palette, XKB layout), which Windows' terminal does instead.
 
-- have `wsl/oobe.sh` run the binary with `OMARCHY_KMSCON=1`, so setup draws directly in WSL's terminal as it did before 4.6 — but that fakes an internal upstream signal rather than a supported switch, against this repo's no-workarounds rule;
-- ask upstream for a supported way to run first-boot setup without kmscon (headless/serial consoles would need the same);
-- stay on 4.5.0-3 until one of those lands.
+Why a stand-in rather than setting `OMARCHY_KMSCON=1` directly: `omarchy-provision-owner` is still the real, unmodified binary, and it keeps everything it does around kmscon. When the chosen language or keyboard differs from what kmscon was started with, setup saves its answers to its resume file and exits 75; upstream's own loop then starts kmscon (here, the stand-in) again and setup carries on from the account step. With only `OMARCHY_KMSCON=1` set there is no outer loop, so picking any language or keyboard but the defaults would end setup half-way. The retry prompt and root-shell fallback work as upstream wrote them.
+
+Verified end to end on real hardware (WSL 3.0.5, 2026-12-20): a fresh `wsl --install --from-file` image, first launched through `wsl.exe -d` so WSL's own `oobe.command` fired. The splash and form drew in the terminal; choosing Deutsch and a German keyboard took the relaunch path (the stand-in ran twice, per `/run/omarchy-provision-owner/kmscon.log`); "Nein, ändern" on the summary went back through language and keyboard as upstream intends; setup ran to 100% and dropped into the new user's shell. A restart then opened straight as that user with no setup, `pending` gone, timezone as chosen, and `systemctl is-system-running` = `running`.
 
 ### Incident: why this isn't triggered by `omarchy-provision-owner.service`
 
@@ -134,7 +133,7 @@ Several things patched around in the previous (hand-curated) version of this bui
 
 ## Open items
 
-- [ ] First-boot setup hangs under kmscon from Omarchy 4.6 on (see "Known gap: kmscon first boot" above) — needs a decision before a 4.6 image is usable.
+- [x] First-boot setup under kmscon from Omarchy 4.6 — handled by the kmscon stand-in and confirmed end to end (see "First boot under kmscon" above).
 - [ ] Empirically verify a sample of hardware-gated `bin/omarchy-*` runtime scripts (battery, brightness, bluetooth, hw-nvidia, etc.) degrade cleanly with no hardware present — not yet checked against a real running instance.
 - [x] `install/config/snapper.sh` fails as predicted (D-Bus `FileNotFound`) — confirmed harmless, logged, doesn't block the rest of the chain (see above).
 - [x] `install/config/firewall.sh` (also run unmodified) does not hang — confirmed completing cleanly in a real build log (`Default incoming policy changed to 'deny'` ... `Completed: .../firewall.sh`).
