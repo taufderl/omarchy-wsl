@@ -211,8 +211,9 @@ done
 #    else upstream enables is touched.
 # ---------------------------------------------------------------------------
 log "Applying the WSL service overrides (see PLAN.md for the reasoning per line)"
-arch-chroot "$TARGET" systemctl disable sddm.service || true            # no display in v1; would fail/retry every boot otherwise
+arch-chroot "$TARGET" systemctl disable greetd.service || true          # no display in v1; would fail/retry every boot otherwise (enabled by upstream install/login/greetd.sh, which replaced sddm in omarchy 4.6)
 arch-chroot "$TARGET" systemctl disable cups.service cups-browsed.service avahi-daemon.service || true  # security: no always-on network-facing daemons by default
+arch-chroot "$TARGET" systemctl disable getty@tty1.service || true      # systemd's own default, not Omarchy's: WSL2 has /dev/tty0 but no usable VT, so agetty exits at once and hits its start limit, leaving every boot "degraded"
 
 # Separately, Microsoft's own WSL custom-distro guidance
 # (https://learn.microsoft.com/en-us/windows/wsl/build-custom-distro,

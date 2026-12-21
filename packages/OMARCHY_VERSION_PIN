@@ -4,7 +4,7 @@
 # project's own choice, see PLAN.md) lives as a single line.
 #
 # Everything else about what gets installed follows automatically from this
-# one pin: `omarchy`'s own %DEPENDS% (hyprland, sddm, limine, snapper, quickshell,
+# one pin: `omarchy`'s own %DEPENDS% (hyprland, greetd, limine, snapper, quickshell,
 # uwsm, gnome-keyring, gum, jq, ...) is pulled in by pacman, not hand-listed
 # here or anywhere else in this repo. Bumping this file to a newer version is
 # the entire "pick up a new omarchy release" workflow.

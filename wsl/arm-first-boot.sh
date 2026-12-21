@@ -34,6 +34,8 @@ install -Dm755 "$WSL_DIR/apply-default-user.sh" \
   "$TARGET/usr/local/bin/omarchy-wsl-apply-default-user"
 install -Dm755 "$WSL_DIR/oobe.sh" \
   "$TARGET/usr/local/bin/omarchy-wsl-oobe"
+install -Dm755 "$WSL_DIR/kmscon-stand-in.sh" \
+  "$TARGET/usr/local/lib/omarchy-wsl/kmscon-stand-in/kmscon"
 install -Dm644 "$WSL_DIR/wsl-distribution.conf" \
   "$TARGET/etc/wsl-distribution.conf"
 

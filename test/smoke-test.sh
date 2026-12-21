@@ -26,7 +26,7 @@ case "$mode" in
     echo "Offline checks against $target"
 
     check "package/service state matches the intended architecture"
-    # sddm/limine/hyprland etc. are EXPECTED present (real omarchy deps),
+    # greetd/limine/hyprland etc. are EXPECTED present (real omarchy deps),
     # just not enabled — see wsl/verify-no-boot-artifacts.sh and PLAN.md.
     if bash "$(dirname "${BASH_SOURCE[0]}")/../wsl/verify-no-boot-artifacts.sh" "$target" >/tmp/verify.log 2>&1; then
       ok
@@ -65,6 +65,10 @@ case "$mode" in
     ;;
 
   --live)
+    # Root, to see which process owns each listening socket (see below).
+    if (( EUID != 0 )); then
+      exec sudo bash "$(readlink -f "${BASH_SOURCE[0]}")" --live
+    fi
     echo "Live checks against the running instance"
 
     check "systemd is PID 1 and healthy"
@@ -78,17 +82,29 @@ case "$mode" in
     fi
 
     check "no unexpected listening services"
-    # cups/avahi/sddm are installed (real omarchy deps) but explicitly
+    # cups/avahi/greetd are installed (real omarchy deps) but explicitly
     # disabled (see build/_inside-container.sh's WSL overrides) — nothing
     # should be listening at all.
-    unexpected="$(ss -tlnH 2>/dev/null | awk '{print $4}' || true)"
+    # Only sockets owned by a process of this instance count: every WSL2
+    # distro shares one network namespace, so `ss` also lists other running
+    # distros' listeners (and WSL's own DNS proxy on 10.255.255.254), with no
+    # owning process visible from here. Needs root (above) so `ss -p` shows
+    # owners for every process of this instance, not just the caller's.
+    unexpected="$(ss -tlnpH 2>/dev/null | awk '/users:\(\(/ {print $4, $NF}' || true)"
     if [[ -z "$unexpected" ]]; then ok; else bad "unexpected listeners: $unexpected"; fi
 
     check "first-boot owner provisioning completed (no pending sentinel left)"
     if [[ ! -f /var/lib/omarchy/provisioning/pending ]]; then ok; else bad "provisioning never completed"; fi
 
-    check "default WSL user is not root"
-    if [[ "$(whoami)" != "root" ]]; then ok; else bad "still running as root — did you restart the instance after first-boot setup?"; fi
+    check "default WSL user is set to a real, non-root user"
+    # What wsl/apply-default-user.sh wrote, not `whoami`: this runs as root
+    # (above), and WSL only applies the new default after a restart anyway.
+    default_user="$(sed -n 's/^default=//p' /etc/wsl.conf 2>/dev/null | tail -n1)"
+    if [[ -n "$default_user" && "$default_user" != "root" ]] && id "$default_user" &>/dev/null; then
+      ok
+    else
+      bad "/etc/wsl.conf [user] default= is '${default_user:-unset}' — did first-boot setup finish?"
+    fi
     ;;
 
   *)

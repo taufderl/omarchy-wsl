@@ -12,7 +12,7 @@
 #      the list along with it.
 #   2. `omarchy=$OMARCHY_VERSION` (packages/OMARCHY_VERSION_PIN) — the one
 #      deliberately pinned thing. Installing this one package pulls in the
-#      entire real dependency graph (hyprland, sddm, limine, snapper,
+#      entire real dependency graph (hyprland, greetd, limine, snapper,
 #      quickshell, uwsm, gnome-keyring, gum, jq, ...) via pacman itself, not
 #      via anything this repo lists by name.
 #   3. base, base-devel, sudo, openssh — verified empirically (see git

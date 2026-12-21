@@ -16,7 +16,14 @@ if [[ -f /var/lib/omarchy/provisioning/pending ]]; then
   # own tracking of "has OOBE run" should already prevent that, but the real
   # omarchy-provision-owner re-checks the pending sentinel on entry too, for
   # its own deferred-provisioning/factory-reset use cases), only one runs it.
-  flock -n /var/lib/omarchy/provisioning/.lock /usr/bin/omarchy-provision-owner || true
+  #
+  # The kmscon stand-in directory goes first on PATH for this one run only:
+  # from Omarchy 4.6 setup draws itself inside kmscon, which can't get a
+  # display under WSL2 and would hang first boot on a blank window. See
+  # kmscon-stand-in.sh for what it does and doesn't replace.
+  flock -n /var/lib/omarchy/provisioning/.lock \
+    env PATH="/usr/local/lib/omarchy-wsl/kmscon-stand-in:$PATH" \
+    /usr/bin/omarchy-provision-owner || true
 fi
 
 /usr/local/bin/omarchy-wsl-apply-default-user || true
